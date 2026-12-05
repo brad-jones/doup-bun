@@ -170,7 +170,7 @@ tasks:
         sh: gh auth token -u brad-jones
       DOUP_BOT_SECRETS__GITHUB_TOKEN__VALUE: ${env:GITHUB_TOKEN}
       DOUP_BOT_SECRETS__GITHUB_TOKEN__HOSTS__0: api.github.com
-      DOUP_REPO_PLATFORM__USE: ghcr.io/brad-jones/doup/platform-github:latest
-      DOUP_REPO_ECOSYSTEMS__0__USE: ghcr.io/brad-jones/doup/ecosystem-cargo:latest
+      DOUP_REPO_PLATFORM__USE: ghcr.io/brad-jones/doup-bun/platform-github:latest
+      DOUP_REPO_ECOSYSTEMS__0__USE: ghcr.io/brad-jones/doup-bun/ecosystem-cargo:latest
     cmds:
       - doup update --allow-unlocked --local {{.CLI_ARGS}}

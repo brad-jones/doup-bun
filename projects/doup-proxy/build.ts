@@ -2,7 +2,7 @@
 import { mkdir, rm } from "node:fs/promises";
 
 const pkg = await Bun.file(`${import.meta.dir}/package.json`).json() as { name: string; version: string };
-const image = `ghcr.io/brad-jones/${pkg.name.replace("@", "")}`;
+const image = `ghcr.io/brad-jones/doup-bun/${pkg.name.replace("@doup/", "")}`;
 const tags = ["latest", pkg.version];
 
 await Bun.build({
