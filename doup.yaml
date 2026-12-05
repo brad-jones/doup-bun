@@ -1,0 +1,12 @@
+$schema: ./projects/doup-config/schemas/repo.schema.json
+
+with:
+  githubToken: ${secret:githubToken}
+
+platform:
+  use: github@^0.1
+  with:
+    githubRepository: brad-jones/doup-bun
+
+ecosystems:
+  - use: bun@^0.1

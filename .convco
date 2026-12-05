@@ -1,0 +1,28 @@
+# Remove this once we are ready to go to v1
+treatMajorZeroAsStable: true
+
+types:
+  - { type: feat, increment: Minor, section: Added, hidden: false }
+  - { type: fix, increment: Patch, section: Fixed, hidden: false }
+  - { type: build, increment: Patch, section: Changed, hidden: false }
+  - { type: chore, increment: Patch, section: Changed, hidden: false }
+  - { type: ci, increment: Patch, section: Changed, hidden: false }
+  - { type: docs, increment: Patch, section: Changed, hidden: false }
+  - { type: style, increment: Patch, section: Changed, hidden: false }
+  - { type: refactor, increment: Patch, section: Changed, hidden: false }
+  - { type: perf, increment: Patch, section: Changed, hidden: false }
+  - { type: test, increment: Patch, section: Changed, hidden: false }
+
+  # Special commit type for the automated commit that updates the CHANGELOG
+  # & bumps version numbers in the crate manifests. Typically we might have
+  # used a message like "chore(release): v1.2.3" but this adds noise to our
+  # CHANGELOG so instead we use "release: v1.2.3" and hide it here.
+  - { type: release, increment: None, section: Release, hidden: true }
+
+header: |
+  # Changelog
+
+  All notable changes to this project will be documented in this file.
+
+  The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+  and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).

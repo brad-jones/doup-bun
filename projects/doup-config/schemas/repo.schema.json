@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/brad-jones/doup-bun/refs/heads/master/projects/doup-config/schemas/repo.schema.json",
+  "title": "DoupRepoConfigFile",
+  "description": "Configuration found at the root of a git repo that is to be updated by the doup dependency updater bot. (doup.{json,yaml}) Any string value, other than a plugin's `use`, may reference env vars as `${env:NAME}` or `${env:NAME:-default}`, resolved when doup loads the config; `$${env:` gives a literal `${env:`. In bot mode only the env vars the bot config's `repoEnv` allows may be referenced. A plugin's `with` may also reference the bot config's secrets as `${secret:NAME}`.",
+  "type": "object",
+  "required": [
+    "platform",
+    "ecosystems"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "boolean": {
+      "description": "`true` or `false`. Also accepted as a string, as env vars are always strings.",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "enum": [
+            "true",
+            "false"
+          ]
+        }
+      ]
+    },
+    "networkRules": {
+      "description": "Hosts (`example.com`, or `*.example.com` for its subdomains), IP addresses & CIDR ranges, each optionally limited to a port, eg: `example.com:8443` or `[::1]:8080`. Addresses that are not public (loopback, private, link-local, ...) are only matched by an IP/CIDR rule or by a host without a wildcard.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "with": {
+      "description": "An untyped property bag passed to the plugin, which is free to validate it as it wishes. String values may reference env vars, eg: `${env:GITHUB_API_URL}`, & the bot config's secrets, eg: `${secret:githubToken}`, which the plugin receives as a placeholder that only the proxy swaps for the secret, in requests to the secret's hosts. `$${secret:` gives a literal `${secret:`.",
+      "type": "object"
+    },
+    "plugin": {
+      "description": "A plugin to run, with optional plugin specific configuration.",
+      "type": "object",
+      "required": [
+        "use"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "use": {
+          "description": "The docker image of the plugin. Either a short name of an official plugin, eg: `bun` (`ghcr.io/brad-jones/doup-bun/ecosystem-bun`), or an image reference, eg: `ghcr.io/acme/doup-npm`. Optionally followed by `:<tag>` (an exact tag, `latest` when omitted), `@<version>` (the same as `:<version>`), `@<range>` (an npm semver range, eg: `@^0.1`, resolved to the highest matching tag) or `@sha256:<digest>`. Tags & ranges are pinned to a digest by doup.lock, see `doup lock`, so this must be written literally: env var references (`${env:...}`) are not allowed.",
+          "type": "string",
+          "anyOf": [
+            {
+              "pattern": "^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)*(?::[0-9]+)?/)?[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*)*(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(?:@[a-z0-9]+(?:[+._-][a-z0-9]+)*:[a-fA-F0-9]{32,})?$"
+            },
+            {
+              "pattern": "^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)*(?::[0-9]+)?/)?[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*)*@[^@:\\s][^@:]*$"
+            }
+          ]
+        },
+        "with": {
+          "$ref": "#/$defs/with",
+          "description": "Merged over the top-level `with`, its own keys win. Passed to the plugin as is, other than `${secret:NAME}` references."
+        },
+        "network": {
+          "description": "The network access of the plugin, which it only ever gets through doup's proxy. Defaults to every public destination, other than those in the bot config's `network.deny`. `false` gives it no network access at all.",
+          "oneOf": [
+            {
+              "description": "No network access at all.",
+              "enum": [
+                false,
+                "false"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "allow": {
+                  "$ref": "#/$defs/networkRules",
+                  "description": "Defaults to every public destination."
+                },
+                "deny": {
+                  "$ref": "#/$defs/networkRules",
+                  "description": "Always wins over `allow`."
+                },
+                "cache": {
+                  "$ref": "#/$defs/boolean",
+                  "description": "Whether the plugin's requests may be answered from & stored in the proxy's cache.",
+                  "default": true
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "properties": {
+    "$schema": {
+      "description": "The JSON schema this file conforms to, for editor support.",
+      "type": "string"
+    },
+    "with": {
+      "$ref": "#/$defs/with",
+      "description": "An untyped property bag shared by every plugin: it is merged into the `with` of the platform & every ecosystem, whose own keys win (a shallow merge). Plugins ignore keys they don't know, so values needed by several plugins can be given once here."
+    },
+    "platform": {
+      "description": "The platform that doup will operate against, submitting pull requests with it's dependency updates. Think github, gitlab, bitbucket, etc. ONE MUST BE GIVEN. A short name `<name>` is `ghcr.io/brad-jones/doup-bun/platform-<name>`.",
+      "$ref": "#/$defs/plugin"
+    },
+    "ecosystems": {
+      "description": "The ecosystems of dependencies that doup will work to keep up to date. Think npm, nuget, go modules, rust crates, etc. AT LEAST ONE MUST BE GIVEN. A short name `<name>` is `ghcr.io/brad-jones/doup-bun/ecosystem-<name>`.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/plugin"
+      }
+    }
+  }
+}

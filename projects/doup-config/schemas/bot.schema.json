@@ -1,0 +1,358 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/brad-jones/doup-bun/refs/heads/master/projects/doup-config/schemas/bot.schema.json",
+  "title": "DoupBotConfigFile",
+  "description": "Configuration to bootstrap the doup dependency updater bot. (doupbot.{json,yaml}) String values may reference env vars as `${env:NAME}` or `${env:NAME:-default}`, resolved when doup loads the config; `$${env:` gives a literal `${env:`. Not supported by `concurrency`, `proxy`, the name of a secret or the scheme of an `origin`, use `DOUP_BOT_*` env vars to override those.",
+  "type": "object",
+  "required": ["repos"],
+  "additionalProperties": false,
+  "$defs": {
+    "authHttps": {
+      "description": "Basic credentials for an HTTPS origin.",
+      "type": "object",
+      "required": ["user", "pass"],
+      "additionalProperties": false,
+      "properties": {
+        "user": {
+          "description": "The username to use with a HTTPS origin",
+          "type": "string"
+        },
+        "pass": {
+          "description": "The password to use with a HTTPS origin",
+          "type": "string"
+        }
+      }
+    },
+    "authSshKey": {
+      "description": "A private key, given directly, for an SSH origin.",
+      "type": "object",
+      "required": ["key"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "description": "The private key, in OpenSSH format, to use with an SSH origin, or an env var reference to one, eg: `${env:SSH_KEY}`. IMPORTANT: Must not be protected by a passphrase.",
+          "type": "string",
+          "anyOf": [
+            { "pattern": "^-----BEGIN OPENSSH PRIVATE KEY-----[\\s\\S]+-----END OPENSSH PRIVATE KEY-----\\s*$" },
+            { "$ref": "#/$defs/envRef" }
+          ]
+        }
+      }
+    },
+    "authSshKeyPath": {
+      "description": "A private key, given as a path to a file, for an SSH origin.",
+      "type": "object",
+      "required": ["keyPath"],
+      "additionalProperties": false,
+      "properties": {
+        "keyPath": {
+          "description": "A path to a private key file, in OpenSSH format, to use with an SSH origin. IMPORTANT: Must not be protected by a passphrase.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "envRef": {
+      "description": "A string holding at least one env var reference, `${env:NAME}` or `${env:NAME:-default}`, resolved when doup loads the config.",
+      "type": "string",
+      "pattern": "\\$\\{env:[A-Za-z_][A-Za-z0-9_]*(:-[^}]*)?\\}"
+    },
+    "authSsh": {
+      "description": "A private key for an SSH origin, given directly or as a path to a file.",
+      "oneOf": [{ "$ref": "#/$defs/authSshKey" }, { "$ref": "#/$defs/authSshKeyPath" }]
+    },
+    "positiveInteger": {
+      "description": "A whole number of 1 or more. Also accepted as a string of digits, as env vars are always strings.",
+      "oneOf": [
+        { "type": "integer", "minimum": 1 },
+        { "type": "string", "pattern": "^[1-9][0-9]*$" }
+      ]
+    },
+    "boolean": {
+      "description": "`true` or `false`. Also accepted as a string, as env vars are always strings.",
+      "oneOf": [
+        { "type": "boolean" },
+        { "enum": ["true", "false"] }
+      ]
+    },
+    "networkRules": {
+      "description": "Hosts (`example.com`, or `*.example.com` for its subdomains), IP addresses & CIDR ranges, each optionally limited to a port, eg: `example.com:8443` or `[::1]:8080`. Addresses that are not public (loopback, private, link-local, ...) are only matched by an IP/CIDR rule or by a host without a wildcard.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "requiredString": {
+      "type": "string",
+      "minLength": 1
+    },
+    "accountId": {
+      "description": "A 12 digit AWS account id.",
+      "type": "string",
+      "anyOf": [{ "pattern": "^[0-9]{12}$" }, { "$ref": "#/$defs/envRef" }]
+    },
+    "oidc": {
+      "description": "How the proxy mints a short lived credential from an OIDC ID token (from GitHub Actions by default), with the same providers as Dependabot's proxy.",
+      "oneOf": [
+        {
+          "description": "An Azure DevOps access token, via Entra ID workload identity federation.",
+          "type": "object",
+          "required": ["provider", "tenantId", "clientId"],
+          "additionalProperties": false,
+          "properties": {
+            "provider": { "const": "azure" },
+            "tenantId": { "$ref": "#/$defs/requiredString" },
+            "clientId": { "$ref": "#/$defs/requiredString" }
+          }
+        },
+        {
+          "description": "A JFrog Platform access token.",
+          "type": "object",
+          "required": ["provider", "url", "providerName"],
+          "additionalProperties": false,
+          "properties": {
+            "provider": { "const": "jfrog" },
+            "url": {
+              "description": "The JFrog Platform, eg: `https://acme.jfrog.io`.",
+              "type": "string",
+              "anyOf": [{ "pattern": "^https://[^\\s/]+(/\\S*)?$" }, { "$ref": "#/$defs/envRef" }]
+            },
+            "providerName": { "$ref": "#/$defs/requiredString" },
+            "audience": { "type": "string" },
+            "identityMappingName": { "type": "string" }
+          }
+        },
+        {
+          "description": "An AWS CodeArtifact authorization token, via `AssumeRoleWithWebIdentity`.",
+          "type": "object",
+          "required": ["provider", "region", "accountId", "roleName", "domain", "domainOwner"],
+          "additionalProperties": false,
+          "properties": {
+            "provider": { "const": "aws" },
+            "region": { "type": "string", "anyOf": [{ "pattern": "^[a-z0-9-]+$" }, { "$ref": "#/$defs/envRef" }] },
+            "accountId": { "$ref": "#/$defs/accountId" },
+            "roleName": { "$ref": "#/$defs/requiredString" },
+            "domain": { "$ref": "#/$defs/requiredString" },
+            "domainOwner": { "$ref": "#/$defs/accountId" },
+            "audience": { "description": "Defaults to `sts.amazonaws.com`.", "type": "string" }
+          }
+        },
+        {
+          "description": "A Cloudsmith API token.",
+          "type": "object",
+          "required": ["provider", "namespace", "serviceSlug", "audience"],
+          "additionalProperties": false,
+          "properties": {
+            "provider": { "const": "cloudsmith" },
+            "namespace": { "$ref": "#/$defs/requiredString" },
+            "serviceSlug": { "$ref": "#/$defs/requiredString" },
+            "audience": { "$ref": "#/$defs/requiredString" },
+            "apiHost": { "description": "Defaults to `api.cloudsmith.io`.", "type": "string" }
+          }
+        },
+        {
+          "description": "A Google Cloud access token, via workload identity federation.",
+          "type": "object",
+          "required": ["provider", "workloadIdentityProvider"],
+          "additionalProperties": false,
+          "properties": {
+            "provider": { "const": "gcp" },
+            "workloadIdentityProvider": {
+              "description": "eg: `projects/123/locations/global/workloadIdentityPools/my-pool/providers/my-provider`.",
+              "$ref": "#/$defs/requiredString"
+            },
+            "serviceAccount": {
+              "description": "The service account to impersonate, omit to use the federated token directly.",
+              "type": "string"
+            },
+            "audience": {
+              "description": "Defaults to `//iam.googleapis.com/<workloadIdentityProvider>`.",
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "secret": {
+      "description": "A secret that plugins may use but never see. A plugin's `with` references it as `${secret:NAME}`, which the plugin receives as a placeholder. The proxy replaces the placeholder with the real value only in the headers of requests to `hosts`, & blocks requests carrying it anywhere else.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["value", "hosts"],
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "description": "The secret itself, usually an env var reference, eg: `${env:GITHUB_TOKEN}`.",
+              "type": "string",
+              "minLength": 1
+            },
+            "hosts": { "$ref": "#/$defs/secretHosts" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["oidc", "hosts"],
+          "additionalProperties": false,
+          "properties": {
+            "oidc": { "$ref": "#/$defs/oidc" },
+            "hosts": { "$ref": "#/$defs/secretHosts" }
+          }
+        }
+      ]
+    },
+    "secretHosts": {
+      "description": "The only destinations the secret is ever sent to. Given here, by the bot, rather than by each repo, so that anyone who can commit to a repo can't send the secret elsewhere.",
+      "$ref": "#/$defs/networkRules",
+      "minItems": 1
+    }
+  },
+  "properties": {
+    "$schema": {
+      "description": "The JSON schema this file conforms to, for editor support.",
+      "type": "string"
+    },
+    "auth": {
+      "description": "Auth shared by every repo that has no `auth` of its own: repos with an `http(s)://` origin use `https`, every other repo uses `ssh`. A repo's own `auth` replaces it whole.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "https": {
+          "description": "Used by every repo with an `http://` or `https://` origin & no auth of its own.",
+          "$ref": "#/$defs/authHttps"
+        },
+        "ssh": {
+          "description": "Used by every repo with an SSH origin & no auth of its own.",
+          "$ref": "#/$defs/authSsh"
+        }
+      }
+    },
+    "concurrency": {
+      "description": "Limits how much work doup does at once. Every limit is optional and has a sensible default.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repos": {
+          "description": "The maximum number of repos updated at once.",
+          "$ref": "#/$defs/positiveInteger",
+          "default": 4
+        },
+        "pluginCalls": {
+          "description": "The maximum number of plugin calls (eg: version lookups, release notes, pull request changes) in flight at once, per repo.",
+          "$ref": "#/$defs/positiveInteger",
+          "default": 8
+        },
+        "applyUpdates": {
+          "description": "The maximum number of dependency updates applied at once, across every repo. Applying an update may run containers, so this is kept low.",
+          "$ref": "#/$defs/positiveInteger",
+          "default": 2
+        },
+        "gitOperations": {
+          "description": "The maximum number of git operations that reach a repo's remote (eg: fetching branches to inspect them, pushing updates, deleting branches) at once, per repo. Kept low so the remote doesn't rate limit doup.",
+          "$ref": "#/$defs/positiveInteger",
+          "default": 4
+        }
+      }
+    },
+    "repoEnv": {
+      "description": "Which env vars the doup config (doup.yaml) of each repo may reference with `${env:...}`. A repo's config is written by anyone who can commit to it, while the bot's env may hold every repo's secrets, so by default it may reference none. Either a list of env var names, or `allowAny` to allow every env var, accepting that anyone who can commit to a repo can read every secret the bot has. `doup update --local` always allows any. Prefer `secrets` for anything sensitive.",
+      "default": [],
+      "oneOf": [
+        {
+          "description": "Allow every env var, accepting that anyone who can commit to a repo can read every secret the bot has.",
+          "const": "allowAny"
+        },
+        {
+          "description": "Only allow these env vars, eg: [GITHUB_API_URL].",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }
+        }
+      ]
+    },
+    "secrets": {
+      "description": "Secrets that plugins may use without ever seeing them, by name. A repo's doup config references one in a plugin's `with` as `${secret:NAME}`. Names are camelCase, like every key, eg: `githubToken`, set from the env as `DOUP_BOT_SECRETS__GITHUB_TOKEN__VALUE`.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9]*$" },
+      "additionalProperties": { "$ref": "#/$defs/secret" }
+    },
+    "network": {
+      "description": "Network access shared by every plugin of every repo.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deny": {
+          "description": "Destinations no plugin may ever reach, added to the `network.deny` of every plugin, eg: a cloud metadata endpoint.",
+          "$ref": "#/$defs/networkRules"
+        }
+      }
+    },
+    "proxy": {
+      "description": "The proxy that every plugin reaches the network through.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cache": {
+          "description": "The response cache shared by every plugin, `false` turns it off.",
+          "oneOf": [
+            { "$ref": "#/$defs/boolean" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "volume": {
+                  "description": "The docker volume the cache is kept in.",
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
+                  "default": "doup-proxy-cache"
+                },
+                "maxSize": {
+                  "description": "The most the cache may hold, in bytes.",
+                  "$ref": "#/$defs/positiveInteger",
+                  "default": 1073741824
+                },
+                "maxEntrySize": {
+                  "description": "Responses larger than this many bytes are not cached.",
+                  "$ref": "#/$defs/positiveInteger",
+                  "default": 104857600
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "repos": {
+      "description": "A list of git repositories to update.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["origin"],
+        "additionalProperties": false,
+        "properties": {
+          "origin": {
+            "description": "The git origin URL (https or ssh accepted). If no authentication details are given, by the repo or the top-level `auth`, doup assumes git is already configured correctly.",
+            "type": "string",
+            "pattern": "^(https?://|ssh://|[\\w.-]+@[\\w.-]+:)"
+          },
+          "auth": {
+            "description": "The authentication strategy to use against the origin."
+          }
+        },
+        "if": {
+          "properties": {
+            "origin": { "pattern": "^https?://" }
+          }
+        },
+        "then": {
+          "properties": {
+            "auth": { "$ref": "#/$defs/authHttps" }
+          }
+        },
+        "else": {
+          "properties": {
+            "auth": { "$ref": "#/$defs/authSsh" }
+          }
+        }
+      }
+    }
+  }
+}

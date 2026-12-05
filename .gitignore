@@ -1,0 +1,9 @@
+# pixi environments
+.pixi/*
+!.pixi/config.toml
+.task/
+node_modules/
+.env
+
+# doup-cli binaries, see `task build:cli`
+projects/doup-cli/bin/

@@ -1,0 +1,174 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+# https://taskfile.dev
+version: 3
+
+dotenv: [".env"]
+set: [pipefail]
+shopt: [globstar]
+run: when_changed
+
+tasks:
+  init:
+    desc: Setup dev env (anything that pixi can't install and setup for us).
+    status:
+      - '[ "$DIRENV_INIT" -eq "1" ]'
+    cmds:
+      - task: init:git
+      - task: init:lefthook
+      - task: init:bun
+
+  init:git:
+    desc: Setup git configuration for the project.
+    sources:
+      - Taskfile.yaml
+    generates:
+      - .git/initialized
+    cmds:
+      - git config pull.rebase true
+      - git config core.editor "code --wait"
+      - git config commit.template "$PWD/.gitmsgtpl"
+      - echo "1" > .git/initialized
+
+  init:lefthook:
+    desc: Install git hooks using lefthook for the project.
+    if: '[ -z "$CI" ]'
+    sources:
+      - ./.lefthook/**/*
+      - lefthook.yaml
+    generates:
+      - .git/hooks/**/*
+    cmds:
+      - lefthook install -f
+
+  init:bun:
+    desc: Install node_modules using Bun.
+    sources:
+      - package.json
+      - ./**/package.json
+    generates:
+      - bun.lock
+    cmds:
+      - bun install {{if .CI}}--frozen-lockfile{{end}}
+
+  fmt:
+    desc: Format the code to ensure everything looks consistently the same and easy to read.
+    cmds:
+      - dprint fmt
+
+  lint:
+    desc: Lint our code base to ensure we maintain decent quality.
+    cmds:
+      #- convco check {{.COMMIT_RANGE}}
+      - dprint check
+      - bunx openrpc-linter validate ./projects/doup-plugin-ecosystem/openrpc.json
+      - bunx openrpc-linter lint --rules ./rules.yml ./projects/doup-plugin-ecosystem/openrpc.json
+      - bunx openrpc-linter validate ./projects/doup-plugin-platform/openrpc.json
+      - bunx openrpc-linter lint --rules ./rules.yml ./projects/doup-plugin-platform/openrpc.json
+      - bunx openrpc-linter validate ./projects/doup-proxy/openrpc.json
+      - bunx openrpc-linter lint --rules ./rules.yml ./projects/doup-proxy/openrpc.json
+
+  test:
+    desc: Run all tests, including unit and end to end tests.
+    cmds:
+      - task: test:unit
+      - task: test:e2e
+
+  test:unit:
+    desc: Run the unit tests, those that need real services like docker & the internet are skipped.
+    deps:
+      - init:bun
+    cmds:
+      - bun test .test.ts
+
+  test:e2e:
+    desc: Run all our end to end tests, which call out to services like docker, git & reach out to the internet.
+    deps:
+      - init:bun
+      - build:proxy
+    env:
+      DOUP_E2E: "1"
+    cmds:
+      - bun test .e2e.test.ts
+
+  build:
+    desc: Build all components of the project, including the CLI, proxy, and plugins.
+    deps:
+      - build:cli
+      - build:proxy
+      - build:plugins
+
+  build:cli:
+    desc: Compile the doup CLI to standalone executables, with bytecode caching, for Linux, macOS & Windows.
+    dir: ./projects/doup-cli
+    deps:
+      - init:bun
+    vars:
+      TARGETS:
+        - bun-linux-x64
+        - bun-linux-arm64
+        - bun-darwin-x64
+        - bun-darwin-arm64
+        - bun-windows-x64
+        - bun-windows-arm64
+    sources:
+      - ../../bun.lock
+      - ../*/package.json
+      - ../*/index.ts
+      - ../*/src/**/*.ts
+      - ../*/schemas/*.json
+      - exclude: ../*/src/**/*.test.ts
+    generates:
+      - ./bin/*
+    cmds:
+      - for: { var: TARGETS }
+        cmd: >-
+          bun build ./src/main.ts --compile --bytecode --format=esm --minify
+          --target={{.ITEM}} --outfile=./bin/doup-{{.ITEM}}
+
+  build:proxy:
+    desc: Build the image of the proxy that plugins reach the network through.
+    deps:
+      - init:bun
+    sources:
+      - bun.lock
+      - projects/doup-proxy/build.ts
+      - projects/doup-proxy/package.json
+      - projects/doup-proxy/index.ts
+      - projects/doup-proxy/src/**/*.ts
+      - exclude: projects/doup-proxy/src/**/*.test.ts
+    cmds:
+      - ./projects/doup-proxy/build.ts
+
+  build:plugins:
+    desc: Build all plugin images by running their respective build scripts.
+    deps:
+      - init:bun
+    sources:
+      - bun.lock
+      - projects/doup-plugins/*/*/build.ts
+      - projects/doup-plugins/*/*/package.json
+      - projects/doup-plugins/*/*/src/**/*.ts
+      - exclude: projects/doup-plugins/*/*/src/**/*.test.ts
+      - projects/doup-plugin-ecosystem/package.json
+      - projects/doup-plugin-ecosystem/index.ts
+      - projects/doup-plugin-platform/package.json
+      - projects/doup-plugin-platform/index.ts
+    cmds:
+      - |
+        for script in ./projects/doup-plugins/*/*/build.ts; do
+          echo "==> $script"
+          "$script"
+        done
+
+  run:update:
+    desc: Runs the latest doup source against this very repo in local mode.
+    deps:
+      - build:proxy
+      - build:plugins
+    env:
+      GITHUB_TOKEN:
+        sh: gh auth token -u brad-jones
+      DOUP_BOT_SECRETS__GITHUB_TOKEN__VALUE: ${env:GITHUB_TOKEN}
+      DOUP_BOT_SECRETS__GITHUB_TOKEN__HOSTS__0: api.github.com
+    cmds:
+      - doup update --allow-unlocked --local {{.CLI_ARGS}}

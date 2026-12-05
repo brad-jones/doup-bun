@@ -1,0 +1,581 @@
+{
+  "openrpc": "1.2.4",
+  "info": {
+    "version": "0.1.0",
+    "title": "Doup Platform Plugin Interface",
+    "description": "The JSON-RPC interface of a platform plugin, which manages pull requests & branches on a code hosting platform. A platform plugin is built as a JSON-RPC server that runs in its own container & is called by the doup host, it may call back into the host's `host.*` methods.",
+    "license": {
+      "name": "MIT",
+      "url": "https://opensource.org/license/mit"
+    }
+  },
+  "methods": [
+    {
+      "name": "createPr",
+      "summary": "Opens a new pull request.",
+      "description": "Opens a new pull request from `headBranch`, which has already been pushed, using `content`.",
+      "tags": [{ "$ref": "#/components/tags/Plugin" }],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "headBranch",
+          "required": true,
+          "schema": { "$ref": "#/components/schemas/HeadBranch" }
+        },
+        {
+          "name": "content",
+          "required": true,
+          "schema": { "$ref": "#/components/schemas/PullRequestContent" }
+        }
+      ],
+      "result": {
+        "name": "pullRequest",
+        "description": "The pull request that was opened.",
+        "schema": { "$ref": "#/components/schemas/PullRequest" }
+      },
+      "errors": [
+        { "$ref": "#/components/errors/InvalidConfig" },
+        { "$ref": "#/components/errors/InvalidInput" },
+        { "$ref": "#/components/errors/NotFound" },
+        { "$ref": "#/components/errors/Http" },
+        { "$ref": "#/components/errors/InvalidResponse" },
+        { "$ref": "#/components/errors/Other" }
+      ],
+      "examples": [
+        {
+          "name": "createPrExample",
+          "description": "Opens a pull request for a version bump.",
+          "params": [
+            { "name": "headBranch", "value": "doup/cargo/next/serde-1a2b3c4d" },
+            {
+              "name": "content",
+              "value": {
+                "baseBranch": "main",
+                "title": "chore(bump): serde from 1.0.100 to 1.0.228",
+                "body": "Bumps `serde` from 1.0.100 to 1.0.228.",
+                "version": "1.0.228",
+                "fingerprint": "rev-abc123"
+              }
+            }
+          ],
+          "result": {
+            "name": "pullRequest",
+            "value": {
+              "number": 42,
+              "url": "https://github.com/acme/widgets/pull/42",
+              "headBranch": "doup/cargo/next/serde-1a2b3c4d",
+              "baseBranch": "main",
+              "version": "1.0.228",
+              "fingerprint": "rev-abc123"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "updatePr",
+      "summary": "Updates an open pull request.",
+      "description": "Replaces the base branch, title, body, version & fingerprint of the open pull request `number` with `content`. The head branch of a pull request can not be changed, push to it instead.",
+      "tags": [{ "$ref": "#/components/tags/Plugin" }],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "number",
+          "required": true,
+          "schema": { "$ref": "#/components/schemas/PullRequestNumber" }
+        },
+        {
+          "name": "content",
+          "required": true,
+          "schema": { "$ref": "#/components/schemas/PullRequestContent" }
+        }
+      ],
+      "result": {
+        "name": "pullRequest",
+        "description": "The pull request as it is once updated.",
+        "schema": { "$ref": "#/components/schemas/PullRequest" }
+      },
+      "errors": [
+        { "$ref": "#/components/errors/InvalidConfig" },
+        { "$ref": "#/components/errors/InvalidInput" },
+        { "$ref": "#/components/errors/NotFound" },
+        { "$ref": "#/components/errors/Http" },
+        { "$ref": "#/components/errors/InvalidResponse" },
+        { "$ref": "#/components/errors/Other" }
+      ],
+      "examples": [
+        {
+          "name": "updatePrExample",
+          "description": "Retargets a pull request at a newer version.",
+          "params": [
+            { "name": "number", "value": 42 },
+            {
+              "name": "content",
+              "value": {
+                "baseBranch": "main",
+                "title": "chore(bump): serde from 1.0.100 to 1.0.229",
+                "body": "Bumps `serde` from 1.0.100 to 1.0.229.",
+                "version": "1.0.229",
+                "fingerprint": "rev-def456"
+              }
+            }
+          ],
+          "result": {
+            "name": "pullRequest",
+            "value": {
+              "number": 42,
+              "url": "https://github.com/acme/widgets/pull/42",
+              "headBranch": "doup/cargo/next/serde-1a2b3c4d",
+              "baseBranch": "main",
+              "version": "1.0.229",
+              "fingerprint": "rev-def456"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "closePr",
+      "summary": "Closes a pull request without merging it.",
+      "description": "Closes the pull request `number` without merging it, returning it as it is once closed. Closing a pull request that is already closed is not an error.\n\nWhen `comment` is given (& is not blank) it is first posted to the pull request, as markdown, to explain why it is being closed. If posting it fails the pull request is left open.",
+      "tags": [{ "$ref": "#/components/tags/Plugin" }],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "number",
+          "required": true,
+          "schema": { "$ref": "#/components/schemas/PullRequestNumber" }
+        },
+        {
+          "name": "comment",
+          "description": "Markdown explaining why the pull request is being closed, null or omitted for none.",
+          "required": false,
+          "schema": {
+            "title": "Comment",
+            "description": "Markdown explaining why the pull request is being closed, or null for none.",
+            "oneOf": [{ "type": "string" }, { "type": "null" }]
+          }
+        }
+      ],
+      "result": {
+        "name": "pullRequest",
+        "description": "The pull request as it is once closed.",
+        "schema": { "$ref": "#/components/schemas/PullRequest" }
+      },
+      "errors": [
+        { "$ref": "#/components/errors/InvalidConfig" },
+        { "$ref": "#/components/errors/NotFound" },
+        { "$ref": "#/components/errors/Http" },
+        { "$ref": "#/components/errors/InvalidResponse" },
+        { "$ref": "#/components/errors/Other" }
+      ],
+      "examples": [
+        {
+          "name": "closePrExample",
+          "description": "Closes a superseded pull request with an explanation.",
+          "params": [
+            { "name": "number", "value": 42 },
+            { "name": "comment", "value": "Superseded by a newer version." }
+          ],
+          "result": {
+            "name": "pullRequest",
+            "value": {
+              "number": 42,
+              "url": "https://github.com/acme/widgets/pull/42",
+              "headBranch": "doup/cargo/next/serde-1a2b3c4d",
+              "baseBranch": "main",
+              "version": "1.0.228",
+              "fingerprint": "rev-abc123"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "listOpenPrs",
+      "summary": "Lists open pull requests by head branch prefix.",
+      "description": "List all open pull requests where their head branch name starts with `headBranchPrefix`.",
+      "tags": [{ "$ref": "#/components/tags/Plugin" }],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "headBranchPrefix",
+          "required": true,
+          "schema": { "$ref": "#/components/schemas/HeadBranchPrefix" }
+        }
+      ],
+      "result": {
+        "name": "pullRequests",
+        "description": "Every matching open pull request.",
+        "schema": { "$ref": "#/components/schemas/PullRequests" }
+      },
+      "errors": [
+        { "$ref": "#/components/errors/InvalidConfig" },
+        { "$ref": "#/components/errors/Http" },
+        { "$ref": "#/components/errors/InvalidResponse" },
+        { "$ref": "#/components/errors/Other" }
+      ],
+      "examples": [
+        {
+          "name": "listOpenPrsExample",
+          "description": "Lists the open pull requests opened by doup.",
+          "params": [{ "name": "headBranchPrefix", "value": "doup/" }],
+          "result": {
+            "name": "pullRequests",
+            "value": [
+              {
+                "number": 42,
+                "url": "https://github.com/acme/widgets/pull/42",
+                "headBranch": "doup/cargo/next/serde-1a2b3c4d",
+                "baseBranch": "main",
+                "version": "1.0.228",
+                "fingerprint": "rev-abc123"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "listClosedPrs",
+      "summary": "Lists closed pull requests by exact head branch.",
+      "description": "List all closed pull requests where their head branch exactly matches one of `headBranches`.",
+      "tags": [{ "$ref": "#/components/tags/Plugin" }],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "headBranches",
+          "required": true,
+          "schema": {
+            "title": "Head branches",
+            "description": "The exact names of the head branches to look for.",
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      ],
+      "result": {
+        "name": "pullRequests",
+        "description": "Every matching closed pull request.",
+        "schema": { "$ref": "#/components/schemas/PullRequests" }
+      },
+      "errors": [
+        { "$ref": "#/components/errors/InvalidConfig" },
+        { "$ref": "#/components/errors/Http" },
+        { "$ref": "#/components/errors/InvalidResponse" },
+        { "$ref": "#/components/errors/Other" }
+      ],
+      "examples": [
+        {
+          "name": "listClosedPrsExample",
+          "description": "Looks up the closed pull request of a single branch.",
+          "params": [{ "name": "headBranches", "value": ["doup/cargo/next/serde-1a2b3c4d"] }],
+          "result": {
+            "name": "pullRequests",
+            "value": [
+              {
+                "number": 41,
+                "url": "https://github.com/acme/widgets/pull/41",
+                "headBranch": "doup/cargo/next/serde-1a2b3c4d",
+                "baseBranch": "main",
+                "version": "1.0.227",
+                "fingerprint": ""
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "inspectBranches",
+      "summary": "OPTIONAL: lists branches by prefix with how they differ from the default branch.",
+      "description": "OPTIONAL: return an `unsupported` error to not implement it, & the host inspects the branches with git instead, which is far slower as it fetches every branch, one at a time.\n\nLists every branch whose name starts with `headBranchPrefix` (eg: `doup/`), with its tip & how it differs from the default branch. doup uses this to decide whether a branch is safe to rebuild or delete, so it must be accurate, see `BranchComparison`.\n\nA branch deleted while it is being inspected may be left out.",
+      "tags": [{ "$ref": "#/components/tags/Plugin" }],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "headBranchPrefix",
+          "required": true,
+          "schema": { "$ref": "#/components/schemas/HeadBranchPrefix" }
+        }
+      ],
+      "result": {
+        "name": "remoteBranches",
+        "description": "The default branch & every branch with the requested prefix.",
+        "schema": { "$ref": "#/components/schemas/RemoteBranches" }
+      },
+      "errors": [
+        { "$ref": "#/components/errors/InvalidConfig" },
+        { "$ref": "#/components/errors/Http" },
+        { "$ref": "#/components/errors/InvalidResponse" },
+        { "$ref": "#/components/errors/Unsupported" },
+        { "$ref": "#/components/errors/Other" }
+      ],
+      "examples": [
+        {
+          "name": "inspectBranchesExample",
+          "description": "Inspects a single doup branch that is behind the default branch.",
+          "params": [{ "name": "headBranchPrefix", "value": "doup/" }],
+          "result": {
+            "name": "remoteBranches",
+            "value": {
+              "defaultBranch": "main",
+              "defaultTip": "9f2c1d7e5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d",
+              "branches": [
+                {
+                  "name": "doup/cargo/next/serde-1a2b3c4d",
+                  "tip": "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567",
+                  "comparison": { "authors": ["doup@example.com"], "behind": true }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "host.version",
+      "summary": "Returns the version of the host.",
+      "description": "Implemented by the host, called by the plugin.",
+      "tags": [{ "$ref": "#/components/tags/HostApi" }],
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "version",
+        "description": "The version of the doup host.",
+        "schema": {
+          "title": "Host version",
+          "description": "The version of the doup host.",
+          "type": "string"
+        }
+      },
+      "errors": [],
+      "examples": [
+        {
+          "name": "hostVersionExample",
+          "description": "Asks the host for its version.",
+          "params": [],
+          "result": { "name": "version", "value": "0.1.7" }
+        }
+      ]
+    }
+  ],
+  "components": {
+    "tags": {
+      "Plugin": {
+        "name": "plugin",
+        "description": "Methods implemented by the plugin, called by the host."
+      },
+      "HostApi": {
+        "name": "hostApi",
+        "description": "Methods implemented by the host, called by the plugin."
+      }
+    },
+    "schemas": {
+      "S64": {
+        "title": "S64",
+        "description": "A signed 64 bit integer.",
+        "type": "integer",
+        "format": "int64"
+      },
+      "PullRequestNumber": {
+        "title": "Pull request number",
+        "description": "The pull request number, eg: `https://github.com/<owner>/<repo>/pull/<number>`",
+        "$ref": "#/components/schemas/S64"
+      },
+      "HeadBranch": {
+        "title": "Head branch",
+        "description": "The head branch of a pull request, which has already been pushed.",
+        "type": "string"
+      },
+      "HeadBranchPrefix": {
+        "title": "Head branch prefix",
+        "description": "The prefix that head branch names must start with, eg: `doup/`.",
+        "type": "string"
+      },
+      "PullRequests": {
+        "title": "Pull requests",
+        "description": "A list of pull requests.",
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/PullRequest" }
+      },
+      "PullRequest": {
+        "title": "Pull request",
+        "description": "A pull request on the platform.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["number", "url", "headBranch", "baseBranch", "version", "fingerprint"],
+        "properties": {
+          "number": {
+            "description": "The pull request number.\neg: `https://github.com/<owner>/<repo>/pull/<number>`",
+            "$ref": "#/components/schemas/S64"
+          },
+          "url": {
+            "description": "The URL where a human can view the pull request.\neg: `https://github.com/<owner>/<repo>/pull/<number>`",
+            "type": "string"
+          },
+          "headBranch": {
+            "description": "The head branch of the PR.\neg: `doup/{{ecosystem}}/{{name}}`",
+            "type": "string"
+          },
+          "baseBranch": {
+            "description": "The branch the PR will be merged into, eg: `main`.",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version number that this pull request is updating to.\nThis should be a plain version number without any semver constraints. eg: \"1.2.3\".\nAlthough does not strictly need to be a semver and remains largely opaque to the host.\nWhen a PR is created this value comes from either `versions.next` or `versions.latest`.\nBut it up to the platform plugin as to how this value is actually encoded into the PR.\neg: PR Title or other means.",
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "An opaque record of what built this pull request (eg: the host's revision, the plugins' digests & config) exactly as given in `PullRequestContent.fingerprint` when it was last created or updated.\nThe host compares it to its current fingerprint and rebuilds the pull request when they differ, so it picks up fixes & improvements to doup itself.\n\nEmpty when the pull request has none, eg: it was opened by an older doup.",
+            "type": "string"
+          }
+        }
+      },
+      "PullRequestContent": {
+        "title": "Pull request content",
+        "description": "The parts of a pull request that doup controls, used to both create & update a PR.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["baseBranch", "title", "body", "version", "fingerprint"],
+        "properties": {
+          "baseBranch": {
+            "description": "The branch the PR will be merged into, eg: `main`.",
+            "type": "string"
+          },
+          "title": {
+            "description": "The title of the PR.",
+            "type": "string"
+          },
+          "body": {
+            "description": "The body (description) of the PR, as markdown.\nThe platform may truncate it to fit within its own limits.",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version number that this pull request is updating to, see `PullRequest.version`.\nThe platform must encode it so that it is returned as `PullRequest.version` by every method.",
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "See `PullRequest.fingerprint`. Opaque to the platform, which must encode it so that it is returned, unchanged, as `PullRequest.fingerprint` by every method. It is never empty & never contains whitespace.",
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S+$"
+          }
+        }
+      },
+      "BranchComparison": {
+        "title": "Branch comparison",
+        "description": "How a branch differs from the default branch, see `inspectBranches`.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["authors", "behind"],
+        "properties": {
+          "authors": {
+            "description": "The email address of the author of every commit on the branch that is not on the default branch, sorted & free of duplicates. It must be complete: doup only rebuilds or deletes a branch whose commits were all authored by doup, so a missing author risks losing someone else's work.\nEmpty when the branch has no commits of its own, eg: it was merged.",
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "type": "string" }
+          },
+          "behind": {
+            "description": "Whether the branch does not contain the default branch's tip, ie: it is behind the default branch.",
+            "type": "boolean"
+          }
+        }
+      },
+      "RemoteBranch": {
+        "title": "Remote branch",
+        "description": "One branch found by `inspectBranches`.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "tip", "comparison"],
+        "properties": {
+          "name": {
+            "description": "The full name of the branch, eg: `doup/cargo/next/serde-1a2b3c4d`, not `refs/heads/...`.",
+            "type": "string"
+          },
+          "tip": {
+            "description": "The full hex id of the commit at the tip of the branch.",
+            "type": "string"
+          },
+          "comparison": {
+            "description": "How the branch differs from the default branch, null when the platform can not compare them, eg: their histories are unrelated. doup never touches a branch it can not compare.",
+            "oneOf": [{ "$ref": "#/components/schemas/BranchComparison" }, { "type": "null" }]
+          }
+        }
+      },
+      "RemoteBranches": {
+        "title": "Remote branches",
+        "description": "What `inspectBranches` found.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["defaultBranch", "defaultTip", "branches"],
+        "properties": {
+          "defaultBranch": {
+            "description": "The name of the repository's default branch, eg: `main`.",
+            "type": "string"
+          },
+          "defaultTip": {
+            "description": "The full hex id of the commit at the tip of the default branch, that every branch was compared to.",
+            "type": "string"
+          },
+          "branches": {
+            "description": "Every branch whose name starts with the requested prefix, in any order.",
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/RemoteBranch" }
+          }
+        }
+      },
+      "GuestErrorData": {
+        "title": "Guest error data",
+        "description": "The `data` of every plugin error. The kind of the error is its `code`, a description of just that error's own context is its `message` & the underlying causes are carried here.\n\nRather than nesting errors the chain of causes is flattened. The host rebuilds it into a regular error chain.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["causes"],
+        "properties": {
+          "causes": {
+            "description": "The underlying causes, outermost first, eg: [\"No such file or directory (os error 2)\"]. The error `message` describes only this error's own context, eg: \"failed to read Cargo.toml\".",
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    },
+    "errors": {
+      "InvalidConfig": {
+        "code": -32001,
+        "message": "invalidConfig",
+        "data": { "$ref": "#/components/schemas/GuestErrorData" }
+      },
+      "InvalidInput": {
+        "code": -32002,
+        "message": "invalidInput",
+        "data": { "$ref": "#/components/schemas/GuestErrorData" }
+      },
+      "NotFound": {
+        "code": -32004,
+        "message": "notFound",
+        "data": { "$ref": "#/components/schemas/GuestErrorData" }
+      },
+      "Http": {
+        "code": -32005,
+        "message": "http",
+        "data": { "$ref": "#/components/schemas/GuestErrorData" }
+      },
+      "InvalidResponse": {
+        "code": -32006,
+        "message": "invalidResponse",
+        "data": { "$ref": "#/components/schemas/GuestErrorData" }
+      },
+      "Unsupported": {
+        "code": -32009,
+        "message": "unsupported",
+        "data": { "$ref": "#/components/schemas/GuestErrorData" }
+      },
+      "Other": {
+        "code": -32000,
+        "message": "other",
+        "data": { "$ref": "#/components/schemas/GuestErrorData" }
+      }
+    }
+  }
+}

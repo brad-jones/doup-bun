@@ -1,0 +1,19 @@
+{
+  "name": "@doup/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": {
+    "doup": "./src/main.ts"
+  },
+  "dependencies": {
+    "@crustjs/core": "^0.7.0",
+    "@crustjs/extensions": "^0.7.0",
+    "@crustjs/progress": "^0.3.0",
+    "@doup/config": "workspace:*",
+    "@doup/core": "workspace:*",
+    "@logtape/logtape": "^2.4.3"
+  },
+  "devDependencies": {
+    "@crustjs/testing": "^0.2.0"
+  }
+}

@@ -1,0 +1,588 @@
+{
+  "openrpc": "1.2.4",
+  "info": {
+    "version": "0.1.0",
+    "title": "Doup Ecosystem Plugin Interface",
+    "description": "The JSON-RPC interface of an ecosystem plugin, which discovers the dependencies of a workspace, looks up their new versions & updates them. An ecosystem plugin is built as a JSON-RPC server that runs in its own container & is called by the doup host, it may call back into the host's `host.*` methods.",
+    "license": {
+      "name": "MIT",
+      "url": "https://opensource.org/license/mit"
+    }
+  },
+  "methods": [
+    {
+      "name": "discoverDeps",
+      "summary": "Discovers the dependencies in the current workspace.",
+      "description": "Returns a list of dependencies discovered in the current workspace.",
+      "tags": [{ "$ref": "#/components/tags/Plugin" }],
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "dependencies",
+        "description": "Every dependency found in the workspace.",
+        "schema": { "$ref": "#/components/schemas/Dependencies" }
+      },
+      "errors": [
+        { "$ref": "#/components/errors/InvalidConfig" },
+        { "$ref": "#/components/errors/InvalidWorkspace" },
+        { "$ref": "#/components/errors/Io" },
+        { "$ref": "#/components/errors/Other" }
+      ],
+      "examples": [
+        {
+          "name": "discoverDepsExample",
+          "description": "A workspace with a single dependency, declared once.",
+          "params": [],
+          "result": {
+            "name": "dependencies",
+            "value": [
+              {
+                "name": "serde",
+                "registry": null,
+                "occurrences": [
+                  {
+                    "manifestPath": "Cargo.toml",
+                    "lockPath": "Cargo.lock",
+                    "currentVersion": "1.0.100",
+                    "lockedVersion": "1.0.100"
+                  }
+                ],
+                "currentVersion": "1.0.100"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "lookupVersions",
+      "summary": "Looks up the latest versions of a dependency.",
+      "description": "Looks up the latest version for a given dependency. If the latest version matches what is already installed then return null.",
+      "tags": [{ "$ref": "#/components/tags/Plugin" }],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "dependency",
+          "required": true,
+          "schema": { "$ref": "#/components/schemas/Dependency" }
+        }
+      ],
+      "result": {
+        "name": "versions",
+        "description": "The newer versions available, or null when the dependency is already up to date.",
+        "schema": { "$ref": "#/components/schemas/OptionalVersions" }
+      },
+      "errors": [
+        { "$ref": "#/components/errors/InvalidConfig" },
+        { "$ref": "#/components/errors/InvalidInput" },
+        { "$ref": "#/components/errors/NotFound" },
+        { "$ref": "#/components/errors/Http" },
+        { "$ref": "#/components/errors/InvalidResponse" },
+        { "$ref": "#/components/errors/Other" }
+      ],
+      "examples": [
+        {
+          "name": "lookupVersionsExample",
+          "description": "A dependency with both a compatible & a breaking newer version.",
+          "params": [
+            {
+              "name": "dependency",
+              "value": {
+                "name": "serde",
+                "registry": null,
+                "occurrences": [
+                  {
+                    "manifestPath": "Cargo.toml",
+                    "lockPath": "Cargo.lock",
+                    "currentVersion": "1.0.100",
+                    "lockedVersion": "1.0.100"
+                  }
+                ],
+                "currentVersion": "1.0.100"
+              }
+            }
+          ],
+          "result": { "name": "versions", "value": { "next": "1.0.228", "latest": "2.0.0" } }
+        }
+      ]
+    },
+    {
+      "name": "fetchReleaseNotes",
+      "summary": "Downloads release notes up to a version.",
+      "description": "Downloads release notes for every version between the dependencies lowest recorded version & `to`. Where `to` is `versions.latest` if returned by `lookupVersions`, otherwise `versions.next`.",
+      "tags": [{ "$ref": "#/components/tags/Plugin" }],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "dependency",
+          "required": true,
+          "schema": { "$ref": "#/components/schemas/Dependency" }
+        },
+        {
+          "name": "to",
+          "required": true,
+          "schema": { "$ref": "#/components/schemas/TargetVersion" }
+        }
+      ],
+      "result": {
+        "name": "releaseNotes",
+        "description": "The release notes of every version up to & including `to`.",
+        "schema": { "$ref": "#/components/schemas/ReleaseNotes" }
+      },
+      "errors": [
+        { "$ref": "#/components/errors/InvalidConfig" },
+        { "$ref": "#/components/errors/InvalidInput" },
+        { "$ref": "#/components/errors/NotFound" },
+        { "$ref": "#/components/errors/Http" },
+        { "$ref": "#/components/errors/InvalidResponse" },
+        { "$ref": "#/components/errors/Other" }
+      ],
+      "examples": [
+        {
+          "name": "fetchReleaseNotesExample",
+          "description": "The release notes up to the target version.",
+          "params": [
+            {
+              "name": "dependency",
+              "value": {
+                "name": "serde",
+                "registry": null,
+                "occurrences": [
+                  {
+                    "manifestPath": "Cargo.toml",
+                    "lockPath": "Cargo.lock",
+                    "currentVersion": "1.0.100",
+                    "lockedVersion": "1.0.100"
+                  }
+                ],
+                "currentVersion": "1.0.100"
+              }
+            },
+            { "name": "to", "value": "1.0.228" }
+          ],
+          "result": {
+            "name": "releaseNotes",
+            "value": [
+              {
+                "version": "1.0.228",
+                "url": "https://github.com/serde-rs/serde/releases/tag/v1.0.228",
+                "body": "- Fix a documentation typo."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "applyUpdates",
+      "summary": "Updates every occurrence of a dependency in the workspace.",
+      "description": "Updates every occurrence of `dependency` in the workspace to version `to`. Where `to` is either `versions.next` or `versions.latest` as returned by `lookupVersions`.\n\nThe plugin is given read-write access to the workspace (a fresh git worktree mounted at `/workspace` in its container) & may make HTTP calls. It is expected to edit manifests & lockfiles in place, the host then commits whatever changed.\n\nThis is the only method that may call `host.run`. It is also given an empty, read-write `/container-init` directory, scratch space for files to mount into those containers.",
+      "tags": [{ "$ref": "#/components/tags/Plugin" }],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "dependency",
+          "required": true,
+          "schema": { "$ref": "#/components/schemas/Dependency" }
+        },
+        {
+          "name": "to",
+          "required": true,
+          "schema": { "$ref": "#/components/schemas/TargetVersion" }
+        }
+      ],
+      "result": {
+        "name": "updated",
+        "description": "Always null, the call only signals success.",
+        "schema": { "$ref": "#/components/schemas/Void" }
+      },
+      "errors": [
+        { "$ref": "#/components/errors/InvalidConfig" },
+        { "$ref": "#/components/errors/InvalidInput" },
+        { "$ref": "#/components/errors/InvalidWorkspace" },
+        { "$ref": "#/components/errors/NotFound" },
+        { "$ref": "#/components/errors/Http" },
+        { "$ref": "#/components/errors/InvalidResponse" },
+        { "$ref": "#/components/errors/Io" },
+        { "$ref": "#/components/errors/Container" },
+        { "$ref": "#/components/errors/Other" }
+      ],
+      "examples": [
+        {
+          "name": "applyUpdatesExample",
+          "description": "Updates the dependency in the workspace to the target version.",
+          "params": [
+            {
+              "name": "dependency",
+              "value": {
+                "name": "serde",
+                "registry": null,
+                "occurrences": [
+                  {
+                    "manifestPath": "Cargo.toml",
+                    "lockPath": "Cargo.lock",
+                    "currentVersion": "1.0.100",
+                    "lockedVersion": "1.0.100"
+                  }
+                ],
+                "currentVersion": "1.0.100"
+              }
+            },
+            { "name": "to", "value": "1.0.228" }
+          ],
+          "result": { "name": "updated", "value": null }
+        }
+      ]
+    },
+    {
+      "name": "host.version",
+      "summary": "Returns the version of the host.",
+      "description": "Implemented by the host, called by the plugin.",
+      "tags": [{ "$ref": "#/components/tags/HostApi" }],
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "version",
+        "description": "The version of the doup host.",
+        "schema": {
+          "title": "Host version",
+          "description": "The version of the doup host.",
+          "type": "string"
+        }
+      },
+      "errors": [],
+      "examples": [
+        {
+          "name": "hostVersionExample",
+          "description": "Asks the host for its version.",
+          "params": [],
+          "result": { "name": "version", "value": "0.1.7" }
+        }
+      ]
+    },
+    {
+      "name": "host.run",
+      "summary": "Runs a short lived container to completion & returns its output.",
+      "description": "Implemented by the host, called by the plugin.\n\nRuns a short lived container, managed by the host, to completion & returns its output.\n\nThis lets a plugin, which is itself a containerised JSON-RPC server, lean on real tooling (eg: `cargo update`) without bundling it into its own image. Only some methods are permitted to call it, see the docs of each method, every other call gets a `notPermitted` error.\n\nThree directories are mounted into the container:\n\n- `/workspace`: the plugin's own `/workspace`, with the same permissions.\n\n- `/container-init`: the plugin's own `/container-init`, read-only. Write scripts, config, etc there first so they don't end up in the workspace (& accidentally committed). Don't rely on the executable bit being set, run scripts through an interpreter, eg: `sh /container-init/run.sh`.\n\n- `/container-cache`: read-write & shared by every container run through the same plugin, it outlives a single call. Point a tool's cache at it (eg: `CARGO_HOME`) to avoid re-downloading things on each run. The plugin can't read or write it directly. Treat it purely as an optimisation, it may be empty at any time & concurrent containers may use it at once.\n\nThe command runs as the owner of the workspace, so `HOME` may not be writable.\n\nThe container is on the plugin's network, so it has no network access unless the plugin has, & then only through the same proxy, with the same allow & deny lists & secrets. It gets the generic proxy variables (`HTTP_PROXY`, `SSL_CERT_FILE`, ...) & the proxy's CA at `/etc/doup/ca.pem`, pass on any tool specific variables (eg: `CARGO_HTTP_CAINFO`) & the placeholders of the secrets it needs in `env`.\n\nFails if containers are not permitted for the current call, the request is invalid, the container runtime is unavailable, the image can't be pulled, or the command exits with a non-zero code, see the `runError` errors.",
+      "tags": [{ "$ref": "#/components/tags/HostApi" }],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "request",
+          "required": true,
+          "schema": { "$ref": "#/components/schemas/RunRequest" }
+        }
+      ],
+      "result": {
+        "name": "output",
+        "description": "What the command wrote to stdout & stderr.",
+        "schema": { "$ref": "#/components/schemas/RunOutput" }
+      },
+      "errors": [
+        { "$ref": "#/components/errors/RunNotPermitted" },
+        { "$ref": "#/components/errors/RunInvalidRequest" },
+        { "$ref": "#/components/errors/RunRuntime" },
+        { "$ref": "#/components/errors/RunExited" }
+      ],
+      "examples": [
+        {
+          "name": "hostRunExample",
+          "description": "Runs `cargo update` in a container, caching the cargo home between runs.",
+          "params": [
+            {
+              "name": "request",
+              "value": {
+                "image": "docker.io/library/rust:slim",
+                "entrypoint": null,
+                "command": ["cargo", "update", "--package", "serde"],
+                "env": [["CARGO_HOME", "/container-cache/cargo"]],
+                "workingDir": null
+              }
+            }
+          ],
+          "result": { "name": "output", "value": { "stdout": "", "stderr": "Updating crates.io index\n" } }
+        }
+      ]
+    }
+  ],
+  "components": {
+    "tags": {
+      "Plugin": {
+        "name": "plugin",
+        "description": "Methods implemented by the plugin, called by the host."
+      },
+      "HostApi": {
+        "name": "hostApi",
+        "description": "Methods implemented by the host, called by the plugin."
+      }
+    },
+    "schemas": {
+      "Void": {
+        "title": "Void",
+        "description": "Always null, used where a method has no result value.",
+        "type": "null"
+      },
+      "S64": {
+        "title": "S64",
+        "description": "A signed 64 bit integer.",
+        "type": "integer",
+        "format": "int64"
+      },
+      "TargetVersion": {
+        "title": "Target version",
+        "description": "The version to update to, either `versions.next` or `versions.latest` as returned by `lookupVersions`.",
+        "type": "string"
+      },
+      "Dependencies": {
+        "title": "Dependencies",
+        "description": "A list of dependencies.",
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/Dependency" }
+      },
+      "Dependency": {
+        "title": "Dependency",
+        "description": "A dependency of the workspace, with every place that it occurs.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "registry", "occurrences", "currentVersion"],
+        "properties": {
+          "name": {
+            "description": "The name of the dependency, unique within this ecosystem, eg: \"@types/node\".",
+            "type": "string"
+          },
+          "registry": {
+            "description": "The registry the dependency is resolved from, opaque to the host and defined by the ecosystem, eg: the index URL of an alternate cargo registry. Null means the ecosystem's default registry.\n\nThe same name from different registries are different dependencies, so a dependency is unique within this ecosystem by the pair (name, registry).",
+            "oneOf": [{ "type": "string" }, { "type": "null" }]
+          },
+          "occurrences": {
+            "description": "A dependency may occur many times, think monorepo with many manifests that all depend on a common dependency.",
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Occurrence" }
+          },
+          "currentVersion": {
+            "description": "The doup host needs to know what the canonical \"current\" version is for a given dependency. In order to do things like write comment messages of the form: \"chore(bump): {{name}} from {{current}} to {{next}}\".\n\nBut if there are multiple occurrences, it's difficult for the host to reliably know which one to use. Instead we expect the plugin to fill this value, usually this would be the lowest lockedVersion. Or if locked is not available, the lowest currentVersion but in pure semver form without any constraints, just the version number, eg: \"1.2.3\".\n\nThis value is still by & large opaque to the host & does not nessarily need to be a semantic version number, it is used for identification of PRs & display purposes, like the commit message example.",
+            "type": "string"
+          }
+        }
+      },
+      "Occurrence": {
+        "title": "Occurrence",
+        "description": "One place in the workspace where a dependency is declared.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["manifestPath", "lockPath", "currentVersion", "lockedVersion"],
+        "properties": {
+          "manifestPath": {
+            "description": "Manifest path relative to the workspace root, eg: \"apps/web/package.json\".",
+            "type": "string"
+          },
+          "lockPath": {
+            "description": "Lockfile path relative to the workspace root, eg: \"apps/web/package-lock.json\". Not all ecosystems have a lockfile so this is nullable.",
+            "oneOf": [{ "type": "string" }, { "type": "null" }]
+          },
+          "currentVersion": {
+            "description": "Version as currently declared, eg: \"^1.2.3\". Opaque to the host.",
+            "type": "string"
+          },
+          "lockedVersion": {
+            "description": "The version as locked by lockPath, eg: \"1.2.3\". Opaque to the host. No lockfile, then this will also be null.",
+            "oneOf": [{ "type": "string" }, { "type": "null" }]
+          }
+        }
+      },
+      "OptionalVersions": {
+        "title": "Optional versions",
+        "description": "The newer versions of a dependency, or null when it is already up to date.",
+        "oneOf": [{ "$ref": "#/components/schemas/Versions" }, { "type": "null" }]
+      },
+      "Versions": {
+        "title": "Versions",
+        "description": "The newer versions available for a dependency.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["next", "latest"],
+        "properties": {
+          "next": {
+            "description": "The latest version that still satisfies any version constraints from the original manifest. eg: If currentVersion is ^1.2.3 then this value must be less than 2.0.0",
+            "type": "string"
+          },
+          "latest": {
+            "description": "The very latest version regardless of any original version constraints. If this would be the same value as `next` there is no need to supply this (null). Setting this to a value will end up creating a second PR that maintainers may elect to merge over the PR created for the `next` version.",
+            "oneOf": [{ "type": "string" }, { "type": "null" }]
+          }
+        }
+      },
+      "ReleaseNotes": {
+        "title": "Release notes",
+        "description": "A list of release notes, each with a unique version.",
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/ReleaseNote" }
+      },
+      "ReleaseNote": {
+        "title": "Release note",
+        "description": "The release notes of a single version of a dependency.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["version", "url", "body"],
+        "properties": {
+          "version": {
+            "description": "The version number for this release note.\n\nOpaque to the host but typically a semver - eg: \"1.2.3\". Every release-note should have a unique version, consider this field to be it's primary identity, with-in the context of a given dependency.",
+            "type": "string"
+          },
+          "url": {
+            "description": "The URL where the full release notes can be found.\n\nIf this points at a file that contains release notes for several versions, eg: CHANGELOG.md Then ideally use HTML anchors where possible to link to the relevant part of the document.",
+            "type": "string"
+          },
+          "body": {
+            "description": "The full body of the release notes for this specific version.\n\nTo clarify if the URL pointed at a single CHANGELOG.md, the value here would be a sub-string of the full document, not the entire document with all versions ever released.",
+            "type": "string"
+          }
+        }
+      },
+      "RunRequest": {
+        "title": "Run request",
+        "description": "Describes the container to run.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["image", "entrypoint", "command", "env", "workingDir"],
+        "properties": {
+          "image": {
+            "description": "The image to run, eg: \"docker.io/library/rust:slim\". The tag defaults to `latest`.",
+            "type": "string"
+          },
+          "entrypoint": {
+            "description": "Overrides the image's entrypoint, null to keep it.",
+            "oneOf": [{ "type": "string" }, { "type": "null" }]
+          },
+          "command": {
+            "description": "The command to run, as an argv list. There is no implicit shell, use eg: `[\"sh\", \"-c\", \"...\"]` or `[\"sh\", \"/container-init/script.sh\"]` if you need one.",
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "env": {
+            "description": "Extra environment variables for the command, as a list of [name, value] pairs.",
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": [{ "type": "string" }, { "type": "string" }],
+              "minItems": 2,
+              "maxItems": 2,
+              "additionalItems": false
+            }
+          },
+          "workingDir": {
+            "description": "The working directory of the command, defaults to `/workspace` when null.",
+            "oneOf": [{ "type": "string" }, { "type": "null" }]
+          }
+        }
+      },
+      "RunOutput": {
+        "title": "Run output",
+        "description": "The output of a container whose command exited successfully.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["stdout", "stderr"],
+        "properties": {
+          "stdout": { "type": "string" },
+          "stderr": { "type": "string" }
+        }
+      },
+      "RunExit": {
+        "title": "Run exit",
+        "description": "The outcome of a container whose command did not exit successfully.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "stdout", "stderr"],
+        "properties": {
+          "code": {
+            "description": "The exit code, null if the container runtime could not report one.",
+            "oneOf": [{ "$ref": "#/components/schemas/S64" }, { "type": "null" }]
+          },
+          "stdout": { "type": "string" },
+          "stderr": {
+            "description": "The tail of stderr, the host truncates it to keep the error a reasonable size.",
+            "type": "string"
+          }
+        }
+      },
+      "GuestErrorData": {
+        "title": "Guest error data",
+        "description": "The `data` of every plugin error. The kind of the error is its `code`, a description of just that error's own context is its `message` & the underlying causes are carried here.\n\nRather than nesting errors the chain of causes is flattened. The host rebuilds it into a regular error chain.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["causes"],
+        "properties": {
+          "causes": {
+            "description": "The underlying causes, outermost first, eg: [\"No such file or directory (os error 2)\"]. The error `message` describes only this error's own context, eg: \"failed to read Cargo.toml\".",
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    },
+    "errors": {
+      "InvalidConfig": {
+        "code": -32001,
+        "message": "invalidConfig",
+        "data": { "$ref": "#/components/schemas/GuestErrorData" }
+      },
+      "InvalidInput": {
+        "code": -32002,
+        "message": "invalidInput",
+        "data": { "$ref": "#/components/schemas/GuestErrorData" }
+      },
+      "InvalidWorkspace": {
+        "code": -32003,
+        "message": "invalidWorkspace",
+        "data": { "$ref": "#/components/schemas/GuestErrorData" }
+      },
+      "NotFound": {
+        "code": -32004,
+        "message": "notFound",
+        "data": { "$ref": "#/components/schemas/GuestErrorData" }
+      },
+      "Http": {
+        "code": -32005,
+        "message": "http",
+        "data": { "$ref": "#/components/schemas/GuestErrorData" }
+      },
+      "InvalidResponse": {
+        "code": -32006,
+        "message": "invalidResponse",
+        "data": { "$ref": "#/components/schemas/GuestErrorData" }
+      },
+      "Io": {
+        "code": -32007,
+        "message": "io",
+        "data": { "$ref": "#/components/schemas/GuestErrorData" }
+      },
+      "Container": {
+        "code": -32008,
+        "message": "container",
+        "data": { "$ref": "#/components/schemas/GuestErrorData" }
+      },
+      "Other": {
+        "code": -32000,
+        "message": "other",
+        "data": { "$ref": "#/components/schemas/GuestErrorData" }
+      },
+      "RunNotPermitted": {
+        "code": -32020,
+        "message": "Containers are not permitted for the current call."
+      },
+      "RunInvalidRequest": {
+        "code": -32021,
+        "message": "The request is invalid, eg: an empty `command`."
+      },
+      "RunRuntime": {
+        "code": -32022,
+        "message": "The container could not be run, eg: the runtime is unavailable or the image can't be pulled."
+      },
+      "RunExited": {
+        "code": -32023,
+        "message": "The command ran but exited with a non-zero (or unknown) code.",
+        "data": { "$ref": "#/components/schemas/RunExit" }
+      }
+    }
+  }
+}

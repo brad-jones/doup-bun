@@ -1,0 +1,12 @@
+export type { Auth } from "./src/auth.ts";
+export { type BranchStatus, ClonedRepo } from "./src/cloned-repo.ts";
+export { GitCommit } from "./src/commit.ts";
+export { GitError, type GitErrorDetail, type GitErrorDetailOf, type GitErrorKind } from "./src/errors.ts";
+export { type CloneOptions, Git } from "./src/git.ts";
+export { Identity } from "./src/identity.ts";
+export { LocalRepo } from "./src/local-repo.ts";
+export { RemoteHeads, type RemoteTips } from "./src/remote-heads.ts";
+export { redactUrl } from "./src/remote-url.ts";
+export { parseSshKey, type SshKey } from "./src/ssh-agent/key.ts";
+export { DOUP_BRANCH_PREFIX, updateBranch } from "./src/update-branch.ts";
+export { Worktree } from "./src/worktree.ts";

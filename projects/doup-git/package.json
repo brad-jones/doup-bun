@@ -1,0 +1,9 @@
+{
+  "name": "@doup/git",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": "./index.ts",
+  "dependencies": {
+    "@doup/plugin-ecosystem": "workspace:*"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "@doup/ecosystem-bun",
+  "version": "0.1.0",
+  "type": "module",
+  "dependencies": {
+    "@doup/plugin-ecosystem": "workspace:*",
+    "jsonc-parser": "^3.3.1",
+    "semver": "^7.8.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@doup/plugin-client": "workspace:*",
+    "@types/bun": "^1.4.5",
+    "@types/semver": "^7.8.0"
+  }
+}

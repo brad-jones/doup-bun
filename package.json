@@ -1,0 +1,19 @@
+{
+  "workspaces": [
+    "./projects/doup-cli",
+    "./projects/doup-config",
+    "./projects/doup-core",
+    "./projects/doup-git",
+    "./projects/doup-plugin-client",
+    "./projects/doup-plugin-ecosystem",
+    "./projects/doup-proxy",
+    "./projects/doup-plugin-platform",
+    "./projects/doup-plugins/ecosystems/bun",
+    "./projects/doup-plugins/platforms/github",
+    "./projects/doup-registry"
+  ],
+  "devDependencies": {
+    "@open-rpc/openrpc-linter": "^0.0.30",
+    "@types/bun": "^1.4.4"
+  }
+}

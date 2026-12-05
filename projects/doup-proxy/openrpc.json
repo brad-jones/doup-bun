@@ -1,0 +1,904 @@
+{
+  "openrpc": "1.2.4",
+  "info": {
+    "version": "0.1.0",
+    "title": "Doup Proxy Control Interface",
+    "description": "The JSON-RPC interface of the doup proxy, which all of a plugin's network traffic goes through. It runs in its own container & is controlled by the doup host over stdio, it enforces each plugin's allow & deny lists, injects secrets the plugin only ever sees placeholders of, caches responses & reports every request back to the host. It may call back into the host's `host.*` methods.",
+    "license": {
+      "name": "MIT",
+      "url": "https://opensource.org/license/mit"
+    }
+  },
+  "methods": [
+    {
+      "name": "initialize",
+      "summary": "Starts the proxy.",
+      "description": "Generates the proxy's throwaway CA, opens the response cache & starts listening on port 3128. Must be called once, before any other method. Only the CA's certificate is returned, its private key never leaves the proxy.",
+      "tags": [
+        {
+          "$ref": "#/components/tags/Proxy"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "cache",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/CacheOptions"
+          }
+        }
+      ],
+      "result": {
+        "name": "initializeResult",
+        "description": "The proxy's version & CA certificate.",
+        "schema": {
+          "$ref": "#/components/schemas/InitializeResult"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/InvalidInput"
+        },
+        {
+          "$ref": "#/components/errors/Conflict"
+        },
+        {
+          "$ref": "#/components/errors/Other"
+        }
+      ],
+      "examples": [
+        {
+          "name": "initializeExample",
+          "description": "Starts the proxy with a 1 GiB cache.",
+          "params": [
+            {
+              "name": "cache",
+              "value": {
+                "maxSize": 1073741824,
+                "maxEntrySize": 104857600
+              }
+            }
+          ],
+          "result": {
+            "name": "initializeResult",
+            "value": {
+              "version": "0.1.0",
+              "caCertPem": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\n"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "sessions.open",
+      "summary": "Admits a plugin.",
+      "description": "Opens a session for the plugin on the network the proxy reaches it on. Every connection the proxy accepts on `localAddress`, its own address on that network, belongs to the session. Must be called before the plugin is started.",
+      "tags": [
+        {
+          "$ref": "#/components/tags/Proxy"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Session"
+          }
+        }
+      ],
+      "result": {
+        "name": "opened",
+        "description": "Null once the session is open.",
+        "schema": {
+          "title": "Nothing",
+          "description": "Always null.",
+          "type": "null"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/InvalidInput"
+        },
+        {
+          "$ref": "#/components/errors/NotInitialized"
+        },
+        {
+          "$ref": "#/components/errors/Conflict"
+        },
+        {
+          "$ref": "#/components/errors/Other"
+        }
+      ],
+      "examples": [
+        {
+          "name": "openSessionExample",
+          "description": "Admits a plugin that may reach npm & GitHub, with an npm token.",
+          "params": [
+            {
+              "name": "session",
+              "value": {
+                "id": "plugin-1",
+                "localAddress": "172.18.0.2",
+                "allow": [
+                  "registry.npmjs.org",
+                  "*.github.com"
+                ],
+                "deny": [],
+                "cache": true,
+                "secrets": [
+                  {
+                    "name": "NPM_TOKEN",
+                    "placeholder": "doup_ph_0123456789abcdef0123456789abcdef",
+                    "hosts": [
+                      "registry.npmjs.org"
+                    ],
+                    "value": "npm_xxxxxxxx"
+                  }
+                ]
+              }
+            }
+          ],
+          "result": {
+            "name": "opened",
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "sessions.close",
+      "summary": "Removes a plugin.",
+      "description": "Closes the session & every connection that belongs to it. Closing a session that is not open is not an error.",
+      "tags": [
+        {
+          "$ref": "#/components/tags/Proxy"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SessionId"
+          }
+        }
+      ],
+      "result": {
+        "name": "closed",
+        "description": "Null once the session is closed.",
+        "schema": {
+          "title": "Nothing",
+          "description": "Always null.",
+          "type": "null"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/InvalidInput"
+        },
+        {
+          "$ref": "#/components/errors/Other"
+        }
+      ],
+      "examples": [
+        {
+          "name": "closeSessionExample",
+          "description": "Removes a plugin.",
+          "params": [
+            {
+              "name": "id",
+              "value": "plugin-1"
+            }
+          ],
+          "result": {
+            "name": "closed",
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "cache.stats",
+      "summary": "Describes the response cache.",
+      "description": "Returns how many responses the cache holds & their total size.",
+      "tags": [
+        {
+          "$ref": "#/components/tags/Proxy"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "stats",
+        "description": "The state of the cache.",
+        "schema": {
+          "$ref": "#/components/schemas/CacheStats"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/NotInitialized"
+        },
+        {
+          "$ref": "#/components/errors/Other"
+        }
+      ],
+      "examples": [
+        {
+          "name": "cacheStatsExample",
+          "description": "A cache holding two responses.",
+          "params": [],
+          "result": {
+            "name": "stats",
+            "value": {
+              "enabled": true,
+              "entries": 2,
+              "size": 4096
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "cache.clear",
+      "summary": "Empties the response cache.",
+      "description": "Removes every response from the cache.",
+      "tags": [
+        {
+          "$ref": "#/components/tags/Proxy"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "cleared",
+        "description": "Null once the cache is empty.",
+        "schema": {
+          "title": "Nothing",
+          "description": "Always null.",
+          "type": "null"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/NotInitialized"
+        },
+        {
+          "$ref": "#/components/errors/Other"
+        }
+      ],
+      "examples": [
+        {
+          "name": "cacheClearExample",
+          "description": "Empties the cache.",
+          "params": [],
+          "result": {
+            "name": "cleared",
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "log",
+      "summary": "Reports a request.",
+      "description": "A notification sent by the proxy to the host for every request a plugin made, once it is done. It never contains a secret.",
+      "tags": [
+        {
+          "$ref": "#/components/tags/HostApi"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "entry",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/LogEntry"
+          }
+        }
+      ],
+      "result": {
+        "name": "none",
+        "description": "Notifications have no result.",
+        "schema": {
+          "title": "Nothing",
+          "description": "Always null.",
+          "type": "null"
+        }
+      },
+      "errors": [],
+      "examples": [
+        {
+          "name": "logExample",
+          "description": "A request that had a secret injected.",
+          "params": [
+            {
+              "name": "entry",
+              "value": {
+                "sessionId": "plugin-1",
+                "requestId": "3f0c9a52-8a43-4c8e-9a51-1f0b4b3d7c11",
+                "time": "2026-01-01T00:00:00.000Z",
+                "method": "GET",
+                "url": "https://registry.npmjs.org/left-pad",
+                "status": 200,
+                "decision": "allowed",
+                "reason": null,
+                "cache": "miss",
+                "durationMs": 120.5,
+                "secretsUsed": [
+                  "NPM_TOKEN"
+                ]
+              }
+            }
+          ],
+          "result": {
+            "name": "none",
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "host.idToken",
+      "summary": "Fetches an OIDC ID token.",
+      "description": "Implemented by the host, called by the proxy when a secret of a session must be minted by an OIDC token exchange. Returns an ID token issued for `audience`, eg: by GitHub Actions.",
+      "tags": [
+        {
+          "$ref": "#/components/tags/HostApi"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "sessionId",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SessionId"
+          }
+        },
+        {
+          "name": "audience",
+          "required": true,
+          "schema": {
+            "title": "Audience",
+            "description": "The audience the ID token must be issued for.",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "idToken",
+        "description": "The ID token, a JWT.",
+        "schema": {
+          "title": "ID token",
+          "description": "The ID token, a JWT.",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/Other"
+        }
+      ],
+      "examples": [
+        {
+          "name": "idTokenExample",
+          "description": "Asks for an ID token to exchange with AWS.",
+          "params": [
+            {
+              "name": "sessionId",
+              "value": "plugin-1"
+            },
+            {
+              "name": "audience",
+              "value": "sts.amazonaws.com"
+            }
+          ],
+          "result": {
+            "name": "idToken",
+            "value": "eyJhbGciOiJSUzI1NiJ9.e30.c2ln"
+          }
+        }
+      ]
+    }
+  ],
+  "components": {
+    "tags": {
+      "Proxy": {
+        "name": "proxy",
+        "description": "Methods implemented by the proxy, called by the host."
+      },
+      "HostApi": {
+        "name": "hostApi",
+        "description": "Methods & notifications implemented by the host, called by the proxy."
+      }
+    },
+    "schemas": {
+      "CacheOptions": {
+        "title": "Cache options",
+        "description": "How large the response cache may grow, null turns it off.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "maxSize": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "maxEntrySize": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "maxSize",
+              "maxEntrySize"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "InitializeResult": {
+        "title": "Initialize result",
+        "description": "The proxy's version & the certificate of its CA, which plugins must trust.",
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "caCertPem": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "caCertPem"
+        ],
+        "additionalProperties": false
+      },
+      "SessionId": {
+        "title": "Session ID",
+        "description": "Identifies a session, chosen by the host.",
+        "type": "string",
+        "minLength": 1
+      },
+      "Session": {
+        "title": "Session",
+        "description": "A plugin as admitted to the proxy. Every connection the proxy accepts on `localAddress`, its own address on the plugin's network, belongs to the session. `allow` & `deny` hold hosts (`example.com`, `*.example.com`, optionally with a `:port`), IP addresses & CIDR ranges, an empty `allow` allows every public address & `deny` always wins. Addresses that are not public are only reachable when allowed by IP/CIDR or by a host without a wildcard. The plugin only sees the placeholders of its secrets, the proxy replaces them in the headers (including base64 encoded ones) of requests to the secret's hosts & blocks requests carrying them anywhere else.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "localAddress": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "ipv4",
+                "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])$"
+              },
+              {
+                "type": "string",
+                "format": "ipv6",
+                "pattern": "^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$"
+              }
+            ]
+          },
+          "allow": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "deny": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cache": {
+            "type": "boolean"
+          },
+          "secrets": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "placeholder": {
+                      "type": "string",
+                      "minLength": 16,
+                      "pattern": "^[A-Za-z0-9_-]+$"
+                    },
+                    "hosts": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "value": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "placeholder",
+                    "hosts",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "placeholder": {
+                      "type": "string",
+                      "minLength": 16,
+                      "pattern": "^[A-Za-z0-9_-]+$"
+                    },
+                    "hosts": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "oidc": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "provider": {
+                              "type": "string",
+                              "const": "azure"
+                            },
+                            "tenantId": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "clientId": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": [
+                            "provider",
+                            "tenantId",
+                            "clientId"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "provider": {
+                              "type": "string",
+                              "const": "jfrog"
+                            },
+                            "url": {
+                              "type": "string",
+                              "format": "uri"
+                            },
+                            "providerName": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "audience": {
+                              "type": "string"
+                            },
+                            "identityMappingName": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "provider",
+                            "url",
+                            "providerName"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "provider": {
+                              "type": "string",
+                              "const": "aws"
+                            },
+                            "region": {
+                              "type": "string",
+                              "pattern": "^[a-z0-9-]+$"
+                            },
+                            "accountId": {
+                              "type": "string",
+                              "pattern": "^\\d{12}$"
+                            },
+                            "roleName": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "domain": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "domainOwner": {
+                              "type": "string",
+                              "pattern": "^\\d{12}$"
+                            },
+                            "audience": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "provider",
+                            "region",
+                            "accountId",
+                            "roleName",
+                            "domain",
+                            "domainOwner"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "provider": {
+                              "type": "string",
+                              "const": "cloudsmith"
+                            },
+                            "namespace": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "serviceSlug": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "audience": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "apiHost": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "provider",
+                            "namespace",
+                            "serviceSlug",
+                            "audience"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "provider": {
+                              "type": "string",
+                              "const": "gcp"
+                            },
+                            "workloadIdentityProvider": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "serviceAccount": {
+                              "type": "string"
+                            },
+                            "audience": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "provider",
+                            "workloadIdentityProvider"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "placeholder",
+                    "hosts",
+                    "oidc"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "localAddress",
+          "allow",
+          "deny",
+          "cache",
+          "secrets"
+        ],
+        "additionalProperties": false
+      },
+      "CacheStats": {
+        "title": "Cache stats",
+        "description": "How many responses the cache holds & their total size in bytes.",
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "entries": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "enabled",
+          "entries",
+          "size"
+        ],
+        "additionalProperties": false
+      },
+      "LogEntry": {
+        "title": "Log entry",
+        "description": "A request a plugin made & what became of it.",
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "method": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "allowed",
+              "denied",
+              "error"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cache": {
+            "type": "string",
+            "enum": [
+              "hit",
+              "revalidated",
+              "miss",
+              "bypass"
+            ]
+          },
+          "durationMs": {
+            "type": "number",
+            "minimum": 0
+          },
+          "secretsUsed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "sessionId",
+          "requestId",
+          "time",
+          "method",
+          "url",
+          "status",
+          "decision",
+          "reason",
+          "cache",
+          "durationMs",
+          "secretsUsed"
+        ],
+        "additionalProperties": false
+      },
+      "ProxyErrorData": {
+        "title": "Proxy error data",
+        "description": "The underlying causes of an error, outermost first.",
+        "type": "object",
+        "properties": {
+          "causes": {
+            "title": "Causes",
+            "description": "The underlying causes, outermost first.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "causes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "errors": {
+      "Other": {
+        "code": -32000,
+        "message": "other",
+        "data": {
+          "$ref": "#/components/schemas/ProxyErrorData"
+        }
+      },
+      "InvalidInput": {
+        "code": -32002,
+        "message": "invalidInput",
+        "data": {
+          "$ref": "#/components/schemas/ProxyErrorData"
+        }
+      },
+      "NotInitialized": {
+        "code": -32010,
+        "message": "notInitialized",
+        "data": {
+          "$ref": "#/components/schemas/ProxyErrorData"
+        }
+      },
+      "Conflict": {
+        "code": -32011,
+        "message": "conflict",
+        "data": {
+          "$ref": "#/components/schemas/ProxyErrorData"
+        }
+      }
+    }
+  }
+}

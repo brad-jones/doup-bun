@@ -1,0 +1,18 @@
+{
+  "name": "@doup/proxy",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": "./index.ts",
+  "dependencies": {
+    "@peculiar/x509": "^3.1.0",
+    "aws4fetch": "^1.0.20",
+    "http-cache-semantics": "^4.3.0",
+    "reflect-metadata": "^0.2.2",
+    "vscode-jsonrpc": "^10.0.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "@types/http-cache-semantics": "^4.2.0"
+  }
+}
