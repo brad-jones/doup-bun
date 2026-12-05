@@ -284,16 +284,17 @@ Progress is reported with [LogTape](https://logtape.org). The library never conf
 until the application does, see [building doup-cli](#building-doup-cli). Every logger is under `["doup", "core"]`
 (`LOG_CATEGORY`) & carries the properties of the work it's within, much like a tracing span:
 
-| Category                    | Properties                          | Around                                                                  |
-| --------------------------- | ----------------------------------- | ----------------------------------------------------------------------- |
-| `doup.core`                 |                                     | The run, the proxy & local mode.                                        |
-| `doup.core.repo`            | `origin` (redacted)                 | Everything done to a repo.                                              |
-| `doup.core.repo.ecosystem`  | `origin`, `ecosystem`               | Discovering an ecosystem's dependencies.                                |
-| `doup.core.repo.dependency` | `origin`, `dependency`, `ecosystem` | Looking up a dependency's versions.                                     |
-| `doup.core.repo.branch`     | `origin`, `branch`                  | Inspecting an existing doup branch.                                     |
-| `doup.core.repo.action`     | `origin`, `action`                  | Carrying out an action, `action` is its `describeAction`.               |
-| `doup.core.lock`            |                                     | Locking, see [locking](#locking).                                       |
-| `doup.proxy`                | `@doup/proxy`'s `LogEntry`          | Every request a plugin made: `debug` when allowed, `warning` otherwise. |
+| Category                    | Properties                          | Around                                                                           |
+| --------------------------- | ----------------------------------- | -------------------------------------------------------------------------------- |
+| `doup.core`                 |                                     | The run, the proxy & local mode.                                                 |
+| `doup.core.repo`            | `origin` (redacted)                 | Everything done to a repo.                                                       |
+| `doup.core.repo.ecosystem`  | `origin`, `ecosystem`               | Discovering an ecosystem's dependencies.                                         |
+| `doup.core.repo.dependency` | `origin`, `dependency`, `ecosystem` | Looking up a dependency's versions.                                              |
+| `doup.core.repo.branch`     | `origin`, `branch`                  | Inspecting an existing doup branch.                                              |
+| `doup.core.repo.action`     | `origin`, `action`                  | Carrying out an action, `action` is its `describeAction`.                        |
+| `doup.core.lock`            |                                     | Locking, see [locking](#locking).                                                |
+| `doup.proxy`                | `@doup/proxy`'s `LogEntry`          | Every request a plugin made: `debug` when allowed, `warning` otherwise.          |
+| `doup.plugin`               | `image`                             | A plugin's stderr: protocol errors (`error`) & its connection closing (`debug`). |
 
 Levels: `info` for progress (eg: `update available: {current} -> {next} (latest: {latest})`, `planned {action}:
 {reason}`, `done {url}`), `debug` for detail, `warning` for problems that don't fail anything (eg: release notes

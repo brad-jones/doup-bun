@@ -1,4 +1,5 @@
 import type Docker from "dockerode";
+import { createInterface } from "node:readline";
 import { PassThrough } from "node:stream";
 
 /** How a plugin may access a `Mount`. */
@@ -47,13 +48,15 @@ export interface Attached {
 
 /**
  * Creates a container, attaches to its stdio & starts it. What it writes to
- * stderr is passed through to this process's stderr. `beforeStart` may prepare
- * the created container, eg: copy files into it.
+ * stderr is passed through to this process's stderr, unless `onStderr` is given
+ * to take each line of it. `beforeStart` may prepare the created container, eg:
+ * copy files into it.
  */
 export async function runAttached(
   docker: Docker,
   options: Docker.ContainerCreateOptions,
   beforeStart?: (container: Docker.Container) => Promise<void>,
+  onStderr?: (line: string) => void,
 ): Promise<Attached> {
   const container = await docker.createContainer({
     ...options,
@@ -70,7 +73,8 @@ export async function runAttached(
     const stream = await container.attach({ stream: true, stdin: true, stdout: true, stderr: true, hijack: true });
     const stdout = new PassThrough();
     const stderr = new PassThrough();
-    stderr.pipe(process.stderr, { end: false });
+    if (onStderr) createInterface({ input: stderr }).on("line", onStderr);
+    else stderr.pipe(process.stderr, { end: false });
     container.modem.demuxStream(stream, stdout, stderr);
     stream.on("end", () => {
       stdout.end();

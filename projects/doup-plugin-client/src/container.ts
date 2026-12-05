@@ -12,6 +12,7 @@ import { isAbsolute, posix } from "node:path";
 import * as rpc from "vscode-jsonrpc/node";
 import { ensureImage, LABELS, type Mount, MountPermission, runAttached, tar } from "./docker.ts";
 import { ErrorCode, issues, PluginError } from "./errors.ts";
+import { pluginStderr } from "./plugin-stderr.ts";
 import { CA_CERT_PATH, DoupProxy, PROXY_ENV } from "./proxy.ts";
 import { CACHE_DIR, ContainerRunner } from "./runner.ts";
 
@@ -162,7 +163,9 @@ function sessionSecret(name: string, secret: Secret, allow: string[]): SessionSe
 /**
  * Runs a plugin's image in a container & attaches to its stdio, which is where
  * the plugin serves JSON-RPC. What the plugin writes to stderr is passed
- * through to this process's stderr.
+ * through to this process's stderr, except for its protocol errors & its
+ * notice that the connection closed, which are logged with LogTape under
+ * `doup.plugin`, at `error` & `debug` respectively.
  *
  * The container has no network access, unless `network` is given, in which
  * case its only route anywhere is the proxy. The containers the plugin runs
@@ -223,7 +226,7 @@ export async function spawnPluginContainer(options: PluginContainerOptions): Pro
     }, async (container) => {
       if (caCertPem === null) return;
       await container.putArchive(tar([{ path: CA_CERT_PATH.slice(1), content: caCertPem }]), { path: "/" });
-    });
+    }, pluginStderr(options.image, (line) => process.stderr.write(`${line}\n`)));
     undo.push(attached.dispose);
 
     const runner = new ContainerRunner({
