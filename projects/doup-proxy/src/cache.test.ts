@@ -52,8 +52,19 @@ test("follows shared cache rules for authorized & private responses", async () =
   expect(await put(cache, authed, { "cache-control": "max-age=60" }, "x")).toBe(false);
   expect(await put(cache, authed, { "cache-control": "public, max-age=60" }, "x")).toBe(true);
   expect(await put(cache, req("https://registry.test/p"), { "cache-control": "private, max-age=60" }, "x")).toBe(false);
-  expect(await put(cache, req("https://registry.test/c"), { "cache-control": "max-age=60", "set-cookie": "a=b" }, "x"))
-    .toBe(false);
+  expect(await put(cache, req("https://registry.test/c"), { etag: '"v1"', "set-cookie": "a=b" }, "x")).toBe(false);
+});
+
+test("stores responses that set a cookie only when they allow caching, without the cookie", async () => {
+  const cache = ResponseCache.open(dir, { maxSize: 1024, maxEntrySize: 1024 });
+  const url = req("https://registry.test/cf");
+  expect(
+    await put(cache, url, { "cache-control": "public, max-age=300", etag: '"v1"', "set-cookie": "__cf_bm=a" }, "x"),
+  )
+    .toBe(true);
+  const found = cache.lookup(url);
+  expect(found?.kind).toBe("fresh");
+  expect(found?.kind === "fresh" && found.headers["set-cookie"]).toBeFalsy();
 });
 
 test("evicts the least recently used & drops oversized bodies", async () => {

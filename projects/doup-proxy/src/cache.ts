@@ -142,7 +142,8 @@ export class ResponseCache {
     req: CacheRequest,
     res: CacheResponse,
   ): { status: number; headers: Headers; body: () => Readable } | null {
-    const { policy, modified } = entry.policy.revalidatedPolicy(req, res);
+    const { "set-cookie": _cookie, ...headers } = res.headers;
+    const { policy, modified } = entry.policy.revalidatedPolicy(req, { status: res.status, headers });
     if (modified) return null;
     this.#db.query("UPDATE entries SET policy = ?, used = ? WHERE key = ?").run(
       JSON.stringify(policy.toObject()),
@@ -154,7 +155,15 @@ export class ResponseCache {
 
   /** Starts storing the response to `req`, null when it may not be stored. */
   store(req: CacheRequest, res: CacheResponse): CacheWriter | null {
-    if (req.method !== "GET" || res.status !== 200 || res.headers["set-cookie"] !== undefined) return null;
+    if (req.method !== "GET" || res.status !== 200) return null;
+    // Cookies are never replayed to another client. A response that sets one is only stored when it
+    // explicitly allows caching, as it may be personalised otherwise. Some CDNs, eg: Cloudflare, add
+    // a cookie to every response.
+    const { "set-cookie": cookie, ...headers } = res.headers;
+    if (cookie !== undefined && !/\b(public|s-maxage|max-age)\b/i.test(String(headers["cache-control"] ?? ""))) {
+      return null;
+    }
+    res = { status: res.status, headers };
     const policy = new CachePolicy(req, res, { shared: true });
     if (!policy.storable() || policy.timeToLive() <= 0 && !res.headers["etag"] && !res.headers["last-modified"]) {
       return null;
