@@ -235,6 +235,7 @@ export async function spawnPluginContainer(options: PluginContainerOptions): Pro
       user: options.user,
       network: networkMode,
       caCertPem,
+      plugin: options.image,
       cacheVolume: options.cacheVolume,
     });
     // Before the plugin's network is removed, the containers it ran must be gone.

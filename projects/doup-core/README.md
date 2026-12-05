@@ -98,7 +98,8 @@ the default, runs the real plugins as docker containers with `@doup/plugin-clien
 - Images are pulled when missing. Every image is run pinned to the digest in `doup.lock` (see `resolvePlugin` in
   `@doup/config`), or by its tag with `allowUnlockedTags`.
 - Plugin containers write their logs to stderr, which is passed through to this process's stderr, as is every line a
-  `host.run` container writes (prefixed with its image). They don't go through LogTape.
+  `host.run` container writes is logged to LogTape at `debug` under `doup.plugin`, with the plugin's `image` & the
+  `container` image.
 - Everything doup creates in docker is labelled `dev.doup.managed=true`.
 
 ### Configuring plugins
@@ -284,17 +285,17 @@ Progress is reported with [LogTape](https://logtape.org). The library never conf
 until the application does, see [building doup-cli](#building-doup-cli). Every logger is under `["doup", "core"]`
 (`LOG_CATEGORY`) & carries the properties of the work it's within, much like a tracing span:
 
-| Category                    | Properties                          | Around                                                                           |
-| --------------------------- | ----------------------------------- | -------------------------------------------------------------------------------- |
-| `doup.core`                 |                                     | The run, the proxy & local mode.                                                 |
-| `doup.core.repo`            | `origin` (redacted)                 | Everything done to a repo.                                                       |
-| `doup.core.repo.ecosystem`  | `origin`, `ecosystem`               | Discovering an ecosystem's dependencies.                                         |
-| `doup.core.repo.dependency` | `origin`, `dependency`, `ecosystem` | Looking up a dependency's versions.                                              |
-| `doup.core.repo.branch`     | `origin`, `branch`                  | Inspecting an existing doup branch.                                              |
-| `doup.core.repo.action`     | `origin`, `action`                  | Carrying out an action, `action` is its `describeAction`.                        |
-| `doup.core.lock`            |                                     | Locking, see [locking](#locking).                                                |
-| `doup.proxy`                | `@doup/proxy`'s `LogEntry`          | Every request a plugin made: `debug` when allowed, `warning` otherwise.          |
-| `doup.plugin`               | `image`                             | A plugin's stderr: protocol errors (`error`) & its connection closing (`debug`). |
+| Category                    | Properties                          | Around                                                                                                                                |
+| --------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `doup.core`                 |                                     | The run, the proxy & local mode.                                                                                                      |
+| `doup.core.repo`            | `origin` (redacted)                 | Everything done to a repo.                                                                                                            |
+| `doup.core.repo.ecosystem`  | `origin`, `ecosystem`               | Discovering an ecosystem's dependencies.                                                                                              |
+| `doup.core.repo.dependency` | `origin`, `dependency`, `ecosystem` | Looking up a dependency's versions.                                                                                                   |
+| `doup.core.repo.branch`     | `origin`, `branch`                  | Inspecting an existing doup branch.                                                                                                   |
+| `doup.core.repo.action`     | `origin`, `action`                  | Carrying out an action, `action` is its `describeAction`.                                                                             |
+| `doup.core.lock`            |                                     | Locking, see [locking](#locking).                                                                                                     |
+| `doup.proxy`                | `@doup/proxy`'s `LogEntry`          | Every request a plugin made: `debug` when allowed, `warning` otherwise.                                                               |
+| `doup.plugin`               | `image`, `container`, `line`        | A plugin's stderr: protocol errors (`error`) & its connection closing (`debug`), & each line a `host.run` container writes (`debug`). |
 
 Levels: `info` for progress (eg: `update available: {current} -> {next} (latest: {latest})`, `planned {action}:
 {reason}`, `done {url}`), `debug` for detail, `warning` for problems that don't fail anything (eg: release notes

@@ -1,4 +1,5 @@
 import { HostErrorCode, type RunExit, type RunOutput, type RunRequest } from "@doup/plugin-ecosystem";
+import { getLogger } from "@logtape/logtape";
 import type Docker from "dockerode";
 import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
@@ -33,7 +34,9 @@ export interface RunnerOptions {
   network: string;
   /** The proxy's CA, when the plugin is behind it. */
   caCertPem: string | null;
-  /** Where each line containers write is echoed, defaults to stderr. */
+  /** The image of the plugin that runs the containers, so what they write can be tied back to it. */
+  plugin?: string;
+  /** Where each line containers write is echoed, defaults to LogTape under `["doup", "plugin"]` at `debug`. */
   log?: (line: string) => void;
   /**
    * An existing volume to mount at `/container-cache`, which is left alone on dispose, so a cache can outlive the
@@ -136,7 +139,11 @@ export class ContainerRunner {
 
     const { docker, mounts, network, caCertPem } = this.#options;
     const image = withTag(request.image);
-    const echo = this.#options.log ?? ((line: string) => process.stderr.write(`[${request.image}] ${line}\n`));
+    const echo = this.#options.log ??
+      ((line: string) => {
+        if (line.trim() === "") return;
+        getLogger(["doup", "plugin"]).debug("{line}", { image: this.#options.plugin, container: request.image, line });
+      });
     try {
       await ensureImage(docker, image);
     } catch (e) {
